@@ -1,0 +1,48 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>skidlgen — schematic builder</title>
+  <link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">skidlgen<span class="sub">schematic builder</span></div>
+    <div class="controls">
+      <label>project
+        <input type="text" id="project-name" value="untitled" spellcheck="false">
+      </label>
+      <label class="toggle">
+        <input type="checkbox" id="use-engine" checked>
+        run connection engine
+      </label>
+      <button class="cta" id="download" disabled>Download .kicad_sch</button>
+    </div>
+  </header>
+
+  <main class="layout">
+    <aside class="sidebar">
+      <div class="search">
+        <input type="text" id="search" placeholder="filter parts…" spellcheck="false">
+      </div>
+      <div class="lib-list" id="libraries"></div>
+    </aside>
+
+    <section class="canvas-wrap">
+      <div class="canvas" id="canvas">
+        <div class="empty" id="empty">drag a part here, or click one to add it</div>
+        <div class="cards" id="cards"></div>
+      </div>
+      <div class="titleblock">
+        <span id="tb-project">untitled</span>
+        <span id="tb-counts">0 components · 0 pins</span>
+        <span class="tb-note">connections are decided by the engine / in code</span>
+      </div>
+    </section>
+  </main>
+
+  <div class="toast" id="toast"></div>
+  <script src="/static/app.js"></script>
+</body>
+</html>

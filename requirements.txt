@@ -1,0 +1,12 @@
+# Core: SKiDL drives circuit description + ERC + schematic generation.
+# NOTE: generate_schematic() also requires a local KiCad install (it uses
+# KiCad's placement/routing + symbol libraries). Tested with KiCad 9.0.
+skidl>=2.0
+
+# Optional web picker (server/app.py). Plain uvicorn (no [standard]) avoids a
+# C build step on Windows.
+fastapi>=0.110
+uvicorn>=0.27
+
+# Test/dev: httpx is used to exercise the web API in tests.
+httpx>=0.27
