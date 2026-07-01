@@ -31,7 +31,7 @@
 
     <section class="canvas-wrap">
       <div class="canvas" id="canvas">
-        <div class="empty" id="empty">drag a part here, or click one to add it · drag a port (●) to wire blocks together</div>
+        <div class="empty" id="empty">drag a part here, or click one to add it · click a port (●) then click a block to wire them</div>
         <div class="world" id="world">
           <svg class="wires" id="wires">
             <path class="wire temp" id="temp-wire"></path>
@@ -47,9 +47,14 @@
       <div class="titleblock">
         <span id="tb-project">untitled</span>
         <span id="tb-counts">0 components · 0 pins · 0 links</span>
-        <span class="tb-note">drag ports to link blocks — the engine resolves pins later</span>
+        <span class="tb-note">click a port, click bends, click a block to wire · Esc cancels · Ctrl+Z undoes</span>
       </div>
     </section>
+
+    <aside class="inspector" id="inspector">
+      <div class="tabs" id="tabs"></div>
+      <div class="tab-body" id="tab-body"></div>
+    </aside>
   </main>
 
   <div class="toast" id="toast"></div>

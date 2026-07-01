@@ -2,11 +2,21 @@
 
 // ---- state ----------------------------------------------------------------
 const nodes = [];             // { uid, lib_id, ref, value, description, pins:[{number,name,type}], x, y }
-const edges = [];             // { id, from:uid, to:uid }
+const edges = [];             // { id, from:uid, to:uid, points:[{x,y}] }
 const symbolCache = {};       // lib_id -> detail (pins, etc.)
 let uidCounter = 0;
 let edgeCounter = 0;
 let selectedEdgeId = null;
+
+// right-side inspector tabs
+const openTabs = [];          // uids, in tab order
+let activeTab = null;         // uid of the active tab
+
+// click-to-draw wiring
+let drawing = null;           // { fromUid, points:[{x,y}] } while a wire is being drawn
+let lastPointer = { x: 0, y: 0 }; // world-coord cursor position (for the live wire)
+const wireUndo = [];          // stack of created edge ids (Ctrl+Z)
+const DRAG_THRESHOLD = 4;     // px of movement before a node press counts as a drag
 
 // ---- view transform (pan + zoom) ------------------------------------------
 let zoom = 1;
@@ -64,6 +74,9 @@ function toast(msg, isErr) {
 }
 
 const nodeByUid = (uid) => nodes.find((n) => n.uid === uid);
+
+// Short display name for a block: the symbol name after the library nickname.
+const componentName = (lib_id) => (lib_id.includes(":") ? lib_id.split(":").pop() : lib_id);
 
 // ---- sidebar: libraries + symbols -----------------------------------------
 async function loadLibraries() {
@@ -183,10 +196,89 @@ function removeComponent(uid) {
   }
   const el = document.querySelector(`.node[data-uid="${uid}"]`);
   if (el) el.remove();
+  closeTab(uid);
   refresh();
 }
 
+// ---- right-side inspector tabs --------------------------------------------
+function openTab(uid) {
+  if (!openTabs.includes(uid)) openTabs.push(uid);
+  activeTab = uid;
+  renderTabs();
+  renderTabBody();
+}
+
+function closeTab(uid) {
+  const i = openTabs.indexOf(uid);
+  if (i < 0) return;
+  openTabs.splice(i, 1);
+  if (activeTab === uid) {
+    activeTab = openTabs.length ? openTabs[Math.min(i, openTabs.length - 1)] : null;
+  }
+  renderTabs();
+  renderTabBody();
+}
+
+function renderTabs() {
+  const bar = $("#tabs");
+  bar.innerHTML = "";
+  for (const uid of openTabs) {
+    const node = nodeByUid(uid);
+    if (!node) continue;
+    const tab = document.createElement("div");
+    tab.className = "tab" + (uid === activeTab ? " active" : "");
+    tab.innerHTML =
+      `<span class="tab-label">${componentName(node.lib_id)}</span>` +
+      `<button class="tab-close" title="close">×</button>`;
+    tab.querySelector(".tab-label").addEventListener("click", () => {
+      activeTab = uid;
+      renderTabs();
+      renderTabBody();
+    });
+    tab.querySelector(".tab-close").addEventListener("click", (e) => {
+      e.stopPropagation();
+      closeTab(uid);
+    });
+    bar.appendChild(tab);
+  }
+
+  $("#inspector").classList.toggle("open", openTabs.length > 0);
+
+  // Highlight the block whose tab is active.
+  document.querySelectorAll(".node.active").forEach((n) => n.classList.remove("active"));
+  if (activeTab != null) {
+    const el = document.querySelector(`.node[data-uid="${activeTab}"]`);
+    if (el) el.classList.add("active");
+  }
+}
+
+function renderTabBody() {
+  const body = $("#tab-body");
+  body.innerHTML = "";
+  if (activeTab == null) return;
+  const node = nodeByUid(activeTab);
+  if (!node) return;
+
+  const pinsHtml = node.pins.map((p) =>
+    `<span class="pin"><span class="num">${p.number}</span><span class="nm">${p.name === "~" ? "" : p.name}</span></span>`
+  ).join("");
+
+  body.innerHTML = `
+    <div class="insp-title">${componentName(node.lib_id)}</div>
+    <div class="insp-lib">${node.lib_id}</div>
+    ${node.description ? `<div class="insp-desc">${node.description}</div>` : ""}
+    <div class="field"><label>ref</label><input class="in-ref" placeholder="auto" value="${node.ref}"></div>
+    <div class="field"><label>val</label><input class="in-val" value="${node.value}"></div>
+    <div class="insp-pins-h">pins (${node.pins.length})</div>
+    <div class="pins">${pinsHtml}</div>`;
+
+  body.querySelector(".in-ref").addEventListener("input", (e) => { node.ref = e.target.value; });
+  body.querySelector(".in-val").addEventListener("input", (e) => { node.value = e.target.value; });
+}
+
 // ---- node rendering --------------------------------------------------------
+// Blocks are minimized to just their name; full properties live in the
+// right-side inspector tab that opens when a block is clicked.
 function renderNode(node) {
   const el = document.createElement("div");
   el.className = "node";
@@ -194,29 +286,17 @@ function renderNode(node) {
   el.style.left = `${node.x}px`;
   el.style.top = `${node.y}px`;
 
-  const pinsHtml = node.pins.map((p) =>
-    `<span class="pin"><span class="num">${p.number}</span><span class="nm">${p.name === "~" ? "" : p.name}</span></span>`
-  ).join("");
-
   el.innerHTML = `
     <div class="node-head" title="${node.description || node.lib_id}">
-      <span class="node-lib">${node.lib_id}</span>
+      <span class="node-name">${componentName(node.lib_id)}</span>
       <button class="node-del" title="remove">×</button>
-      <span class="port" title="drag to another block to wire them"></span>
-    </div>
-    <div class="node-body">
-      <div class="field"><label>ref</label><input class="in-ref" placeholder="auto" value="${node.ref}"></div>
-      <div class="field"><label>val</label><input class="in-val" value="${node.value}"></div>
-      ${node.description ? `<div class="node-desc">${node.description}</div>` : ""}
-      <div class="pins">${pinsHtml}</div>
+      <span class="port" title="click to start a wire"></span>
     </div>`;
 
   el.querySelector(".node-del").addEventListener("click", (e) => {
     e.stopPropagation();
     removeComponent(node.uid);
   });
-  el.querySelector(".in-ref").addEventListener("input", (e) => { node.ref = e.target.value; });
-  el.querySelector(".in-val").addEventListener("input", (e) => { node.value = e.target.value; });
 
   wireNodeDrag(el, node);
   wireNodePort(el, node);
@@ -250,9 +330,16 @@ function portAnchor(node) {
   return { x: node.x + port.offsetLeft + port.offsetWidth / 2, y: node.y + port.offsetTop + port.offsetHeight / 2 };
 }
 
-function bezierPath(a, b) {
-  const dx = Math.max(40, Math.abs(b.x - a.x) * 0.5);
-  return `M ${a.x} ${a.y} C ${a.x + dx} ${a.y}, ${b.x - dx} ${b.y}, ${b.x} ${b.y}`;
+// Straight polyline through a list of points: "M x y L x y L ...".
+function polylinePath(points) {
+  return points.map((p, i) => `${i === 0 ? "M" : "L"} ${p.x} ${p.y}`).join(" ");
+}
+
+// Constrain `to` to share an axis with `from` (horizontal or vertical by the
+// larger delta) so every committed segment turns at 90 degrees.
+function snapOrtho(from, to) {
+  if (Math.abs(to.x - from.x) >= Math.abs(to.y - from.y)) return { x: to.x, y: from.y };
+  return { x: from.x, y: to.y };
 }
 
 // ---- edges -----------------------------------------------------------------
@@ -265,13 +352,13 @@ function renderEdges() {
     const from = nodeByUid(edge.from);
     const to = nodeByUid(edge.to);
     if (!from || !to) continue;
-    const a = portAnchor(from);
-    const b = nodeAnchor(to);
+    const pts = [portAnchor(from), ...(edge.points || []), nodeAnchor(to)];
     const path = document.createElementNS("http://www.w3.org/2000/svg", "path");
     path.setAttribute("class", "wire edge" + (edge.id === selectedEdgeId ? " selected" : ""));
-    path.setAttribute("d", bezierPath(a, b));
+    path.setAttribute("d", polylinePath(pts));
     path.dataset.edgeId = edge.id;
     path.addEventListener("pointerdown", (e) => {
+      if (drawing) return; // don't select wires while drawing one
       e.stopPropagation();
       selectedEdgeId = edge.id;
       renderEdges();
@@ -280,13 +367,15 @@ function renderEdges() {
   }
 }
 
-function addEdge(fromUid, toUid) {
+function addEdge(fromUid, toUid, points = []) {
   if (fromUid === toUid) return;
   const exists = edges.some(
     (e) => (e.from === fromUid && e.to === toUid) || (e.from === toUid && e.to === fromUid)
   );
   if (exists) return;
-  edges.push({ id: ++edgeCounter, from: fromUid, to: toUid });
+  const edge = { id: ++edgeCounter, from: fromUid, to: toUid, points };
+  edges.push(edge);
+  wireUndo.push(edge.id);
   refresh();
 }
 
@@ -295,24 +384,38 @@ function removeEdge(id) {
   if (i >= 0) { edges.splice(i, 1); if (selectedEdgeId === id) selectedEdgeId = null; refresh(); }
 }
 
-// ---- node dragging (pointer events) ---------------------------------------
+// ---- node dragging + click (pointer events) -------------------------------
 function wireNodeDrag(el, node) {
   el.addEventListener("pointerdown", (e) => {
-    // Ignore drags that start on interactive bits.
-    if (e.target.closest("input, .node-del, .port")) return;
+    // Ignore presses on interactive bits (handled elsewhere).
+    if (e.target.closest(".node-del, .port")) return;
+
+    // While drawing a wire, clicking a block finishes the wire onto it.
+    if (drawing) {
+      e.preventDefault();
+      e.stopPropagation();
+      finishWire(node.uid);
+      return;
+    }
+
     e.preventDefault();
-    el.classList.add("dragging");
     el.setPointerCapture(e.pointerId);
 
     const startX = e.clientX;
     const startY = e.clientY;
     const origX = node.x;
     const origY = node.y;
+    let moved = false;
 
     const onMove = (ev) => {
+      const dx = ev.clientX - startX;
+      const dy = ev.clientY - startY;
+      if (!moved && Math.hypot(dx, dy) < DRAG_THRESHOLD) return;
+      moved = true;
+      el.classList.add("dragging");
       // Screen deltas are scaled by zoom; convert back to world units.
-      node.x = origX + (ev.clientX - startX) / zoom;
-      node.y = origY + (ev.clientY - startY) / zoom;
+      node.x = origX + dx / zoom;
+      node.y = origY + dy / zoom;
       el.style.left = `${node.x}px`;
       el.style.top = `${node.y}px`;
       renderEdges();
@@ -321,6 +424,8 @@ function wireNodeDrag(el, node) {
       el.classList.remove("dragging");
       el.removeEventListener("pointermove", onMove);
       el.removeEventListener("pointerup", onUp);
+      // A press without movement is a click -> open the properties tab.
+      if (!moved) openTab(node.uid);
     };
     el.addEventListener("pointermove", onMove);
     el.addEventListener("pointerup", onUp);
@@ -342,36 +447,61 @@ function wireNodePort(el, node) {
   port.addEventListener("pointerdown", (e) => {
     e.preventDefault();
     e.stopPropagation();
-    port.setPointerCapture(e.pointerId);
-
-    const temp = $("#temp-wire");
-    const a = portAnchor(node);
-    temp.classList.add("active");
-
-    const onMove = (ev) => {
-      const p = canvasPoint(ev);
-      temp.setAttribute("d", bezierPath(a, p));
-    };
-    const onUp = (ev) => {
-      temp.classList.remove("active");
-      temp.removeAttribute("d");
-      port.removeEventListener("pointermove", onMove);
-      port.removeEventListener("pointerup", onUp);
-
-      // Find the node under the cursor (the captured port hides elementFromPoint,
-      // so temporarily ignore pointer events on the port).
-      port.style.pointerEvents = "none";
-      const target = document.elementFromPoint(ev.clientX, ev.clientY);
-      port.style.pointerEvents = "";
-      const targetNode = target && target.closest(".node");
-      if (targetNode) {
-        const toUid = Number(targetNode.dataset.uid);
-        addEdge(node.uid, toUid);
-      }
-    };
-    port.addEventListener("pointermove", onMove);
-    port.addEventListener("pointerup", onUp);
+    // Clicking a port either starts a new wire or finishes the current one
+    // onto this block (allowing quick port-to-port links).
+    if (drawing) finishWire(node.uid);
+    else startWire(node.uid);
   });
+}
+
+// ---- click-to-draw wiring state machine -----------------------------------
+// Base points of the wire being drawn: the source port anchor + committed corners.
+function drawingBasePoints() {
+  const from = nodeByUid(drawing.fromUid);
+  return [portAnchor(from), ...drawing.points];
+}
+
+function updateTempWire() {
+  const temp = $("#temp-wire");
+  if (!drawing) {
+    temp.classList.remove("active");
+    temp.removeAttribute("d");
+    return;
+  }
+  const base = drawingBasePoints();
+  const last = base[base.length - 1];
+  const end = snapOrtho(last, lastPointer);
+  temp.classList.add("active");
+  temp.setAttribute("d", polylinePath([...base, end]));
+}
+
+function startWire(fromUid) {
+  drawing = { fromUid, points: [] };
+  document.body.classList.add("wiring");
+  lastPointer = portAnchor(nodeByUid(fromUid));
+  updateTempWire();
+}
+
+function addWireCorner(worldPt) {
+  if (!drawing) return;
+  const base = drawingBasePoints();
+  const last = base[base.length - 1];
+  drawing.points.push(snapOrtho(last, worldPt));
+  updateTempWire();
+}
+
+function finishWire(toUid) {
+  if (!drawing) return;
+  const fromUid = drawing.fromUid;
+  const points = drawing.points.slice();
+  cancelWire();
+  addEdge(fromUid, toUid, points);
+}
+
+function cancelWire() {
+  drawing = null;
+  document.body.classList.remove("wiring");
+  updateTempWire();
 }
 
 // ---- drag & drop onto canvas ----------------------------------------------
@@ -397,6 +527,13 @@ function wireCanvasDnD() {
     addComponent(lib_id, p.x - 90, p.y - 16);
   });
 
+  // Live wire follows the cursor while drawing.
+  canvas.addEventListener("pointermove", (e) => {
+    if (!drawing) return;
+    lastPointer = canvasPoint(e);
+    updateTempWire();
+  });
+
   // Click empty canvas to clear edge selection, and drag empty space to pan.
   canvas.addEventListener("pointerdown", (e) => {
     const onEmpty =
@@ -405,6 +542,13 @@ function wireCanvasDnD() {
       e.target.id === "nodes" ||
       e.target.id === "wires";
     if (!onEmpty) return;
+
+    // While drawing, an empty-space click drops a 90-degree corner.
+    if (drawing) {
+      addWireCorner(canvasPoint(e));
+      return;
+    }
+
     selectedEdgeId = null;
     renderEdges();
 
@@ -453,12 +597,37 @@ function wireZoomPan() {
   applyTransform();
 }
 
-// ---- keyboard: delete selected edge ---------------------------------------
+// ---- keyboard: wiring + delete/undo ---------------------------------------
 function wireKeyboard() {
   document.addEventListener("keydown", (e) => {
+    const typing = document.activeElement && document.activeElement.matches("input, textarea");
+
+    // Escape cancels an in-progress wire.
+    if (e.key === "Escape" && drawing) {
+      e.preventDefault();
+      cancelWire();
+      return;
+    }
+
+    // Ctrl/Cmd+Z: while drawing, drop the last corner (or cancel); otherwise
+    // undo the most recently created wire.
+    if ((e.ctrlKey || e.metaKey) && (e.key === "z" || e.key === "Z")) {
+      if (typing) return;
+      e.preventDefault();
+      if (drawing) {
+        if (drawing.points.length) { drawing.points.pop(); updateTempWire(); }
+        else cancelWire();
+        return;
+      }
+      while (wireUndo.length) {
+        const id = wireUndo.pop();
+        if (edges.some((ed) => ed.id === id)) { removeEdge(id); break; }
+      }
+      return;
+    }
+
     if ((e.key === "Delete" || e.key === "Backspace") && selectedEdgeId != null) {
-      // Don't hijack deletes while typing in an input.
-      if (document.activeElement && document.activeElement.matches("input, textarea")) return;
+      if (typing) return;
       e.preventDefault();
       removeEdge(selectedEdgeId);
     }
@@ -546,4 +715,5 @@ wireKeyboard();
 wireSearch();
 wireDownload();
 wireProjectName();
+renderTabs();
 refresh();

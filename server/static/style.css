@@ -79,8 +79,62 @@ html, body {
 /* ---- layout ---- */
 .layout {
   display: grid;
-  grid-template-columns: 290px 1fr;
+  grid-template-columns: 290px minmax(0, 1fr) auto;
   height: calc(100% - 53px);
+}
+
+/* ---- right-side inspector (component property tabs) ---- */
+.inspector {
+  display: none;
+  width: 320px;
+  background: var(--panel);
+  border-left: 1px solid var(--line);
+  flex-direction: column;
+  min-height: 0;
+}
+.inspector.open { display: flex; }
+.tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 3px;
+  padding: 8px 8px 0;
+  background: #f0f3f6;
+  border-bottom: 1px solid var(--line);
+}
+.tab {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 9px;
+  border: 1px solid var(--line);
+  border-bottom: none;
+  border-radius: 5px 5px 0 0;
+  background: #e7ecf1;
+  cursor: pointer;
+  max-width: 160px;
+}
+.tab.active { background: var(--panel); }
+.tab-label {
+  font-family: var(--mono);
+  font-size: 12px;
+  color: var(--ink);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.tab.active .tab-label { font-weight: 600; }
+.tab-close {
+  border: none; background: none; color: var(--faint);
+  font-size: 14px; line-height: 1; cursor: pointer; padding: 0;
+}
+.tab-close:hover { color: var(--copper); }
+.tab-body { padding: 14px 16px; overflow-y: auto; }
+.insp-title { font-family: var(--mono); font-weight: 600; font-size: 15px; }
+.insp-lib { font-family: var(--mono); font-size: 11px; color: var(--faint); margin: 2px 0 10px; }
+.insp-desc { font-size: 12px; color: var(--muted); line-height: 1.4; margin-bottom: 12px; }
+.insp-pins-h {
+  text-transform: uppercase; letter-spacing: .04em;
+  font-size: 11px; color: var(--faint); margin: 14px 0 6px;
 }
 
 /* ---- sidebar ---- */
@@ -150,6 +204,10 @@ html, body {
   background-position: 8px 8px;
 }
 .canvas.panning { cursor: grabbing; }
+/* while drawing a wire, everything on the canvas uses a crosshair */
+body.wiring .canvas,
+body.wiring .node,
+body.wiring .port { cursor: crosshair; }
 .canvas.drop {
   outline: 2px dashed var(--copper);
   outline-offset: -8px;
@@ -247,7 +305,8 @@ html, body {
 
 .node {
   position: absolute;
-  width: 188px;
+  min-width: 120px;
+  max-width: 240px;
   background: var(--panel);
   border: 1px solid var(--line-strong);
   border-radius: 6px;
@@ -258,17 +317,21 @@ html, body {
   user-select: none;
 }
 .node.dragging { cursor: grabbing; box-shadow: 0 6px 18px #0000002a; z-index: 10; }
+.node.active {
+  border-color: var(--copper);
+  box-shadow: 0 0 0 2px var(--copper-soft), 0 2px 6px #00000014;
+}
 .node-head {
   position: relative;
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 7px 9px;
+  gap: 8px;
+  padding: 9px 12px;
   background: #f0f3f6;
-  border-bottom: 1px solid var(--line);
-  border-radius: 6px 6px 0 0;
+  border-radius: 6px;
 }
-.node-lib { font-family: var(--mono); font-size: 11.5px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.node-name { font-family: var(--mono); font-size: 13px; font-weight: 600; color: var(--ink); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .node-del {
   border: none; background: none; color: var(--faint);
   font-size: 15px; line-height: 1; cursor: pointer; padding: 0 2px;
@@ -293,16 +356,7 @@ html, body {
 }
 .port:hover { background: #a25a17; transform: translateY(-50%) scale(1.15); }
 
-.node-desc {
-  font-size: 10.5px;
-  color: var(--faint);
-  margin: 0 0 7px;
-  line-height: 1.3;
-  max-height: 2.7em;
-  overflow: hidden;
-}
-
-.node-body { padding: 9px; }
+/* ---- property fields (used in the inspector) ---- */
 .field { display: flex; align-items: center; gap: 6px; margin-bottom: 7px; }
 .field label { width: 38px; font-size: 11px; color: var(--faint); text-transform: uppercase; letter-spacing: .04em; }
 .field input {
