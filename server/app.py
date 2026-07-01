@@ -21,12 +21,12 @@ library search path picks them up).
 from __future__ import annotations
 
 import os
-from typing import List, Optional, Tuple
+from typing import Any, Dict, List, Optional, Tuple
 
 from fastapi import FastAPI, HTTPException
 from fastapi.responses import FileResponse, PlainTextResponse
 from fastapi.staticfiles import StaticFiles
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 from skidlgen import (
     ComponentSpec,
@@ -51,6 +51,62 @@ class ComponentIn(BaseModel):
     value: str = ""
 
 
+# --------------------------------------------------------------------------- #
+# Link structure (notes.py Update 2)
+#
+# A drawn wire is a rich "link" carrying every property connecting two blocks
+# (5V/3V3/I2C/GPIO/resistance/...) plus any inline passives the engine inserts
+# to make the connection work. These models mirror the frontend `makeLink`
+# shape. Defaults are permissive so a link with only endpoints validates; the
+# connection engine populates `connections`/`parts` later.
+# --------------------------------------------------------------------------- #
+class LinkPin(BaseModel):
+    number: Optional[str] = None
+    name: Optional[str] = None
+
+
+class LinkConnection(BaseModel):
+    id: Optional[int] = None
+    kind: str = ""                      # power | ground | signal | bus | analog | ...
+    label: str = ""                     # "5V", "3V3", "I2C", "GPIO", ...
+    net: Optional[str] = None           # net name once the engine assigns one
+    from_pin: Optional[LinkPin] = Field(default=None, alias="fromPin")
+    to_pin: Optional[LinkPin] = Field(default=None, alias="toPin")
+    properties: Dict[str, Any] = Field(default_factory=dict)
+
+    class Config:
+        populate_by_name = True
+
+
+class LinkPart(BaseModel):
+    id: Optional[int] = None
+    role: str = ""                      # series | pullup | pulldown | bypass | termination | ...
+    lib_id: str = ""
+    value: str = ""
+    ref: str = ""
+    properties: Dict[str, Any] = Field(default_factory=dict)
+
+
+class LinkMeta(BaseModel):
+    auto_populated: bool = Field(default=False, alias="autoPopulated")
+    notes: str = ""
+
+    class Config:
+        populate_by_name = True
+
+
+class Link(BaseModel):
+    id: Optional[int] = None
+    from_: str = Field(alias="from")    # source component ref (or uid fallback)
+    to: str                             # target component ref (or uid fallback)
+    connections: List[LinkConnection] = Field(default_factory=list)
+    parts: List[LinkPart] = Field(default_factory=list)
+    meta: LinkMeta = Field(default_factory=LinkMeta)
+
+    class Config:
+        populate_by_name = True
+
+
 class GenerateRequest(BaseModel):
     project_name: str = "untitled"
     components: List[ComponentIn]
@@ -60,6 +116,11 @@ class GenerateRequest(BaseModel):
     # Captured for the connection engine to resolve into pin-level nets later;
     # currently accepted and ignored by the build path.
     block_connections: Optional[List[Tuple[str, str]]] = None
+    # Rich link objects from the node-graph UI (see Link). Each carries the
+    # connections (5V/3V3/I2C/GPIO/...) and inline passives that make a wire
+    # work. Captured for the connection engine to resolve into pin-level nets
+    # later; currently accepted and not yet resolved by the build path.
+    links: Optional[List[Link]] = None
     # Run the connection engine's auto_connect after placing parts.
     use_engine: bool = True
 
