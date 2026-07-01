@@ -141,17 +141,61 @@ html, body {
 .canvas {
   position: relative;
   flex: 1;
-  overflow: auto;
+  overflow: hidden;
+  touch-action: none;
+  cursor: grab;
   background-color: #f7f9fb;
   background-image: radial-gradient(var(--grid-dot) 1px, transparent 1px);
   background-size: 12.7px 12.7px;
   background-position: 8px 8px;
 }
+.canvas.panning { cursor: grabbing; }
 .canvas.drop {
   outline: 2px dashed var(--copper);
   outline-offset: -8px;
   background-color: var(--copper-soft);
 }
+
+/* transformable world (pan + zoom) holding wires + nodes.
+   Sized to the canvas (not 0x0) so the inner SVG has a real viewport;
+   paths beyond it still render via the SVG's overflow:visible. */
+.world {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 100%;
+  height: 100%;
+  transform-origin: 0 0;
+  will-change: transform;
+}
+
+/* ---- zoom controls ---- */
+.zoom-controls {
+  position: absolute;
+  right: 14px;
+  bottom: 14px;
+  z-index: 20;
+  display: flex;
+  gap: 4px;
+  background: var(--panel);
+  border: 1px solid var(--line-strong);
+  border-radius: 6px;
+  padding: 3px;
+  box-shadow: 0 2px 6px #00000014;
+}
+.zoom-controls button {
+  font-family: var(--mono);
+  font-size: 13px;
+  color: var(--ink);
+  background: #fff;
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  padding: 4px 8px;
+  cursor: pointer;
+  min-width: 30px;
+}
+.zoom-controls button:hover { border-color: var(--copper); background: var(--copper-soft); }
+#zoom-reset { min-width: 52px; }
 .empty {
   position: absolute;
   inset: 0;
@@ -162,39 +206,103 @@ html, body {
   font-family: var(--mono);
   font-size: 13px;
   pointer-events: none;
-}
-.cards {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 14px;
-  padding: 22px;
-  align-content: flex-start;
+  z-index: 0;
+  text-align: center;
+  padding: 0 24px;
 }
 
-.card {
+/* ---- wire layer (SVG, behind nodes) ---- */
+.wires {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+  pointer-events: none;
+  z-index: 1;
+}
+.wire {
+  fill: none;
+  stroke: var(--copper);
+  stroke-width: 2;
+}
+.wire.edge {
+  pointer-events: stroke;
+  cursor: pointer;
+  stroke: var(--line-strong);
+  stroke-width: 2.5;
+}
+.wire.edge:hover { stroke: var(--copper); }
+.wire.edge.selected { stroke: var(--copper); stroke-width: 3; stroke-dasharray: 6 4; }
+.wire.temp { display: none; stroke-dasharray: 5 4; opacity: .8; }
+.wire.temp.active { display: block; }
+
+/* ---- node layer ---- */
+.nodes {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  pointer-events: none;
+}
+
+.node {
+  position: absolute;
   width: 188px;
   background: var(--panel);
   border: 1px solid var(--line-strong);
   border-radius: 6px;
-  box-shadow: 0 1px 0 #00000008;
-  overflow: hidden;
+  box-shadow: 0 2px 6px #00000014;
+  overflow: visible;
+  pointer-events: auto;
+  cursor: grab;
+  user-select: none;
 }
-.card-head {
+.node.dragging { cursor: grabbing; box-shadow: 0 6px 18px #0000002a; z-index: 10; }
+.node-head {
+  position: relative;
   display: flex;
   align-items: center;
   justify-content: space-between;
   padding: 7px 9px;
   background: #f0f3f6;
   border-bottom: 1px solid var(--line);
+  border-radius: 6px 6px 0 0;
 }
-.card-lib { font-family: var(--mono); font-size: 11.5px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.card-del {
+.node-lib { font-family: var(--mono); font-size: 11.5px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.node-del {
   border: none; background: none; color: var(--faint);
   font-size: 15px; line-height: 1; cursor: pointer; padding: 0 2px;
+  margin-left: 4px;
 }
-.card-del:hover { color: var(--copper); }
+.node-del:hover { color: var(--copper); }
 
-.card-body { padding: 9px; }
+/* connection handle */
+.port {
+  position: absolute;
+  right: -8px;
+  top: 50%;
+  transform: translateY(-50%);
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background: var(--copper);
+  border: 2px solid #fff;
+  box-shadow: 0 0 0 1px var(--copper);
+  cursor: crosshair;
+  z-index: 3;
+}
+.port:hover { background: #a25a17; transform: translateY(-50%) scale(1.15); }
+
+.node-desc {
+  font-size: 10.5px;
+  color: var(--faint);
+  margin: 0 0 7px;
+  line-height: 1.3;
+  max-height: 2.7em;
+  overflow: hidden;
+}
+
+.node-body { padding: 9px; }
 .field { display: flex; align-items: center; gap: 6px; margin-bottom: 7px; }
 .field label { width: 38px; font-size: 11px; color: var(--faint); text-transform: uppercase; letter-spacing: .04em; }
 .field input {

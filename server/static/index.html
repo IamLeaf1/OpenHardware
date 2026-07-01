@@ -31,13 +31,23 @@
 
     <section class="canvas-wrap">
       <div class="canvas" id="canvas">
-        <div class="empty" id="empty">drag a part here, or click one to add it</div>
-        <div class="cards" id="cards"></div>
+        <div class="empty" id="empty">drag a part here, or click one to add it · drag a port (●) to wire blocks together</div>
+        <div class="world" id="world">
+          <svg class="wires" id="wires">
+            <path class="wire temp" id="temp-wire"></path>
+          </svg>
+          <div class="nodes" id="nodes"></div>
+        </div>
+        <div class="zoom-controls">
+          <button id="zoom-out" title="zoom out (or scroll down)">−</button>
+          <button id="zoom-reset" title="reset view">100%</button>
+          <button id="zoom-in" title="zoom in (or scroll up)">+</button>
+        </div>
       </div>
       <div class="titleblock">
         <span id="tb-project">untitled</span>
-        <span id="tb-counts">0 components · 0 pins</span>
-        <span class="tb-note">connections are decided by the engine / in code</span>
+        <span id="tb-counts">0 components · 0 pins · 0 links</span>
+        <span class="tb-note">drag ports to link blocks — the engine resolves pins later</span>
       </div>
     </section>
   </main>

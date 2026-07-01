@@ -56,6 +56,10 @@ class GenerateRequest(BaseModel):
     components: List[ComponentIn]
     # Optional explicit connections: [ [[refA,pinA],[refB,pinB]], ... ]
     connections: Optional[List[Tuple[Tuple[str, str], Tuple[str, str]]]] = None
+    # Block-level links from the node-graph UI: [ [fromId, toId], ... ].
+    # Captured for the connection engine to resolve into pin-level nets later;
+    # currently accepted and ignored by the build path.
+    block_connections: Optional[List[Tuple[str, str]]] = None
     # Run the connection engine's auto_connect after placing parts.
     use_engine: bool = True
 

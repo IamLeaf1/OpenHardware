@@ -53,3 +53,23 @@ def auto_connect(parts: Iterable, power_rails: Iterable[str] = DEFAULT_POWER_RAI
     # --- Everything below is intentionally NOT done for you -------------- #
     # signal routing, bypass caps, pull-ups, bus connections, etc.
     # Add your rules / templates / model calls here.
+
+
+
+
+
+    #UI: update 1
+    # For each block representing a component, make it so instead of showing the properties under the block, minimalize it so its the name of the component, and when clicked on it opens a tab on the right with all the shown properties. The tab is kept open, if the user clicks on another component it will open a new tab with that components properties. The compenent which the tab is showing the properties of is highlighted, when the user has it open. 
+    # Currently the drawing link feature requires me to hold click and drag my mouse and place it when i click another component. Make it so once I can just click once and the line will follow my cursor, To exit line tool I'll just click any empty space in the canvas. 
+ 
+    # link Structure: update 2
+    # After connecting two blocks, the line formed create a link object with different properties, ex 5v, 3.3v, i2c, gpio resistence etc etc, this one line will include all the properties connecting every property between the two components. The engine will auto populate the link, which i will work on later, just make the strcuture so its easy for me to later program in the AI engine to create links. 
+    # links will also include capacitors, resistors, inductors anything required to make the two connecting components function perfectly. 
+
+    # UI: Update 3
+    # make it so after creating a link, and if the user clicks on it, the properties of the link will be shown on the right creating a new tab, just like components. Allowing users to have multiple tabs but the current active tab of the link will be highlighted. 
+
+
+    #Engine
+    #Solve Power Requirment and create a required power line. 
+    #identify the origin power source block for the system, if there isn't one require the user to place one.
